@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `origin` is the fork `jkrajniak/sleepytoken`; upstream is `erkamyaman/sleepytoken`. `develop` holds every local change, merged upstream or not, and is what gets installed. The main checkout stays on `develop`, as an exception to keeping it on the default branch; feature work still goes in `.worktrees/`.
 
-- Start a feature branch from upstream's `main`, not from `develop`, so its pull request carries only its own change: `git fetch https://github.com/erkamyaman/sleepytoken.git main`, then branch from `FETCH_HEAD`.
+- Start a feature branch from upstream's `main`, not from `develop`, so its pull request carries only its own change: `git fetch https://github.com/erkamyaman/sleepytoken.git main`, then branch from `FETCH_HEAD`. A change meant to stay in the fork (never a pull request) starts from `develop` instead.
 - Merge a finished branch into `develop` without waiting for upstream to accept it. Open the pull request from the feature branch.
 - Bring upstream changes into `develop` with a merge, not a rebase: it is pushed to the fork.
 - Never open a pull request from `develop`. Fork-only files, this one included, stay out of feature branches.
