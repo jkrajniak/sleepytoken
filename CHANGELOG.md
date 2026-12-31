@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `sleepytoken --version` names the branch and commit a build from a git checkout came from, like `sleepytoken 1.1.0 (develop ae4551c)`, with `-dirty` for uncommitted changes. Before, every build of a version looked the same.
 - `pdf_report = true` also writes the morning report as `REPORT.pdf`, next to `REPORT.md`: the night's figures, charts of task outcomes and time worked, open questions, guessed answers and every task. It is drawn by sleepytoken itself, with nothing to install, and is off unless asked for. Before, the report was Markdown only.
 - `sleepytoken run --template <name>` does a task saved in the config first: `[templates.<name>]` takes its text from `file` or `prompt`, with an optional `kind` and `title`, and text given after the name is added to it. Before, a task you gave often had to be typed or pasted each night, and its kind came from its first words.
 - `work = false` under `[agents.<name>]` keeps an agent for ideas only: its sessions are still read, but a night never starts it, neither to pick work nor to do it, and the other agents take the tasks. `status`, the page and `sleepytoken config` say so, and `status --json` has a `work` field for each agent. Before, the only way to keep an agent from working was `enabled = false`, which also dropped its ideas.

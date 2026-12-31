@@ -33,7 +33,7 @@ use clap::{Parser, Subcommand};
 #[derive(Parser)]
 #[command(
     name = "sleepytoken",
-    version,
+    version = env!("SLEEPYTOKEN_VERSION"),
     about = "Spend the tokens you would waste. While you sleep, every coding agent you have works through the ideas in your own notes and sessions, until each usage limit runs out."
 )]
 struct Cli {
