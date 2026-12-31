@@ -1937,3 +1937,187 @@ fn a_night_writes_no_pdf_report_unless_asked() {
     assert!(night.join("REPORT.md").is_file());
     assert!(!night.join("REPORT.pdf").exists());
 }
+
+/// Adds `[templates.*]` to the config of `setup`, with the text files next to it.
+#[cfg(unix)]
+fn add_templates(root: &Path, config: &Path, tables: &str) {
+    let text = std::fs::read_to_string(config).unwrap();
+    std::fs::write(config, format!("{text}\n{tables}")).unwrap();
+    std::fs::write(root.join("notes/ideas.md"), "").unwrap();
+}
+
+#[cfg(unix)]
+fn night_tasks(out_dir: &Path) -> (PathBuf, Vec<serde_json::Value>) {
+    let night = std::fs::read_dir(out_dir)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let tasks: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(night.join("tasks.json")).unwrap()).unwrap();
+    (night, tasks.as_array().unwrap().clone())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_template_runs_first_with_its_kind_title_and_extra_text() {
+    let (_tmp, root, config) = setup();
+    add_templates(
+        &root,
+        &config,
+        "[templates.science]\nfile = \"science.md\"\nkind = \"research\"\n",
+    );
+    std::fs::write(
+        root.join("science.md"),
+        "continue the literature search from my profile\n",
+    )
+    .unwrap();
+    let pin = sleepytoken(&root, &config)
+        .args(["pin", "write a haiku about tokens"])
+        .output()
+        .unwrap();
+    assert!(pin.status.success());
+    let out_dir = root.join("nights");
+    let out = sleepytoken(&root, &config)
+        .args(["run", "--template", "science", "focus on vitrimers"])
+        .args([
+            "--for",
+            "3m",
+            "--agents",
+            "steady",
+            "--max-tasks",
+            "1",
+            "--out",
+        ])
+        .arg(&out_dir)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let (night, tasks) = night_tasks(&out_dir);
+    assert_eq!(tasks.len(), 1, "{stdout}");
+    assert_eq!(tasks[0]["title"], "science");
+    assert_eq!(tasks[0]["kind"], "research");
+    assert_eq!(tasks[0]["status"], "done", "{stdout}");
+    let task_md = std::fs::read_to_string(night.join("science/TASK.md")).unwrap();
+    assert!(
+        task_md.contains("continue the literature search from my profile\n\nfocus on vitrimers"),
+        "{task_md}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("state/queue.md")).unwrap(),
+        "- write a haiku about tokens\n"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_finished_template_does_not_hide_ideas_made_of_its_words() {
+    let (_tmp, root, config) = setup();
+    add_templates(
+        &root,
+        &config,
+        "[templates.science]\nprompt = \"Survey recent vitrimer fracture simulation papers, compare bond exchange kinetics, propose testable pilot experiments\"\n",
+    );
+    let out_dir = root.join("nights");
+    let out = sleepytoken(&root, &config)
+        .args(["run", "--template", "science"])
+        .args([
+            "--for",
+            "3m",
+            "--agents",
+            "steady",
+            "--max-tasks",
+            "1",
+            "--out",
+        ])
+        .arg(&out_dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let (_, tasks) = night_tasks(&out_dir);
+    assert_eq!(tasks[0]["status"], "done");
+
+    std::fs::write(
+        root.join("notes/ideas.md"),
+        "- [ ] Compare vitrimer fracture simulation bond exchange kinetics papers\n",
+    )
+    .unwrap();
+    let ideas = sleepytoken(&root, &config).arg("ideas").output().unwrap();
+    let stdout = String::from_utf8_lossy(&ideas.stdout);
+    assert!(stdout.contains("Compare vitrimer fracture"), "{stdout}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dry_run_shows_the_template_first() {
+    let (_tmp, root, config) = setup();
+    add_templates(
+        &root,
+        &config,
+        "[templates.science]\nprompt = \"Read my profile\"\nkind = \"research\"\ntitle = \"New directions\"\n",
+    );
+    let out = sleepytoken(&root, &config)
+        .env("NO_COLOR", "1")
+        .args(["run", "--template", "science", "--dry-run"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{stdout}");
+    assert!(
+        stdout.contains("New directions · research · template"),
+        "{stdout}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_wrong_template_fails_before_the_night_and_keeps_the_pins() {
+    let (_tmp, root, config) = setup();
+    add_templates(
+        &root,
+        &config,
+        "[templates.science]\nfile = \"missing.md\"\n",
+    );
+    let pin = sleepytoken(&root, &config)
+        .args(["pin", "write a haiku about tokens"])
+        .output()
+        .unwrap();
+    assert!(pin.status.success());
+    let out_dir = root.join("nights");
+    for (args, message) in [
+        (&["--template", "scince"][..], "defined: science"),
+        (
+            &["--template", "science", "--at", "03:00"][..],
+            "missing.md",
+        ),
+        (
+            &["--template", "science", "--repo", "."][..],
+            "cannot be used with",
+        ),
+    ] {
+        let out = sleepytoken(&root, &config)
+            .arg("run")
+            .args(args)
+            .arg("--out")
+            .arg(&out_dir)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{args:?}");
+        assert!(stderr.contains(message), "{args:?}: {stderr}");
+    }
+    assert!(!out_dir.exists());
+    assert_eq!(
+        std::fs::read_to_string(root.join("state/queue.md")).unwrap(),
+        "- write a haiku about tokens\n"
+    );
+    // The broken template stops only the run that asks for it.
+    let ideas = sleepytoken(&root, &config).arg("ideas").output().unwrap();
+    assert!(ideas.status.success());
+}

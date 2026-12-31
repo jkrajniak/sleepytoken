@@ -59,6 +59,13 @@ enum Cmd {
         prompt: Option<String>,
         #[arg(
             long,
+            value_name = "NAME",
+            conflicts_with = "repo",
+            help = "Do a `[templates.<name>]` task from the config first; the prompt is added to it"
+        )]
+        template: Option<String>,
+        #[arg(
+            long,
             help = "Start time, HH:MM — wait (keeping the machine awake) before starting the night"
         )]
         at: Option<String>,
@@ -382,6 +389,7 @@ fn real_main(cli: Cli) -> Result<()> {
         Cmd::Config => init::run_show(&cfg, cli.config.as_deref()),
         Cmd::Run {
             prompt,
+            template,
             at,
             until,
             for_,
@@ -393,7 +401,18 @@ fn real_main(cli: Cli) -> Result<()> {
             out,
             repo,
         } => {
-            let prompt = prompt.map(|p| tag_repo(repo, p)).transpose()?;
+            let template = template
+                .map(|name| cfg.template(&name, cli.config.as_deref()))
+                .transpose()?;
+            let prompt = match &template {
+                Some(t) => Some(
+                    match prompt.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+                        Some(extra) => format!("{}\n\n{extra}", t.text),
+                        None => t.text.clone(),
+                    },
+                ),
+                None => prompt.map(|p| tag_repo(repo, p)).transpose()?,
+            };
             if !dry_run {
                 ui::keep_going_when_stdout_closes();
             }
@@ -424,6 +443,7 @@ fn real_main(cli: Cli) -> Result<()> {
             )?;
             let opts = night::Options {
                 prompt,
+                template,
                 schedule: sched,
                 only_agents: agents.map(agent_names),
                 reserve_override: reserve,

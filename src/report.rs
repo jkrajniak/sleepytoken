@@ -918,6 +918,7 @@ Keep: it is already in the folder · Continue: `sleepytoken pin "continue $NIGHT
             failures: 3,
             note: String::new(),
             limited_by: vec![],
+            from_template: false,
         };
         let now = Local::now();
         let agents = [agent_state("broken", 3, 0)];
@@ -1068,6 +1069,7 @@ Keep: it is already in the folder · Continue: `sleepytoken pin "continue $NIGHT
             failures: 0,
             note: String::new(),
             limited_by: vec![],
+            from_template: false,
         };
         let mut a = task("fix-login", "Fix the login loop", &fix, Status::Done);
         a.branch = Some("sleepytoken/2026-12-08-fix-login".into());
@@ -1293,6 +1295,7 @@ Keep: it is already in the folder · Continue: `sleepytoken pin "continue $NIGHT
                 failures: 0,
                 note: String::new(),
                 limited_by: vec![],
+                from_template: false,
             };
             let now = Local::now();
             write(
@@ -1341,6 +1344,7 @@ Keep: it is already in the folder · Continue: `sleepytoken pin "continue $NIGHT
             failures: 0,
             note: String::new(),
             limited_by: vec![],
+            from_template: false,
         };
         let now = Local::now();
         let summary = write(
@@ -1393,6 +1397,7 @@ Keep: it is already in the folder · Continue: `sleepytoken pin "continue $NIGHT
             failures: 0,
             note: String::new(),
             limited_by: vec![],
+            from_template: false,
         };
         let now = Local::now();
         write(
@@ -1439,6 +1444,7 @@ Keep: it is already in the folder · Continue: `sleepytoken pin "continue $NIGHT
             failures: 0,
             note: String::new(),
             limited_by: vec![],
+            from_template: false,
         };
         let now = Local::now();
         write(
