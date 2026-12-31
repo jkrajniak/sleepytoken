@@ -28,6 +28,8 @@ use crate::writeback;
 
 pub struct Options {
     pub prompt: Option<String>,
+    /// Set when `prompt` is a template's text: its title and kind.
+    pub template: Option<crate::config::Resolved>,
     pub schedule: Schedule,
     pub only_agents: Option<Vec<String>>,
     pub reserve_override: Option<f64>,
@@ -691,8 +693,26 @@ pub fn run(cfg: &Config, opts: Options) -> Result<()> {
         if !first.is_empty() {
             safe_println!();
             safe_println!("{}", ui::bold("Runs first (your prompt and pins):"));
-            for text in &first {
-                safe_println!("  {} {}", ui::moon("▸"), util::cut(text, 90));
+            for (i, text) in first.iter().enumerate() {
+                match opts.template.as_ref().filter(|_| i == 0) {
+                    Some(t) => {
+                        let task = tasks::templated(
+                            text,
+                            &t.title,
+                            t.kind.as_deref(),
+                            "",
+                            Path::new(""),
+                            &[],
+                        );
+                        safe_println!(
+                            "  {} {} {}",
+                            ui::moon("▸"),
+                            util::cut(&task.title, 90),
+                            ui::dim(&format!("· {} · template", task.kind))
+                        );
+                    }
+                    None => safe_println!("  {} {}", ui::moon("▸"), util::cut(text, 90)),
+                }
             }
             if !wait.is_empty() {
                 safe_println!("  {}", ui::dim(&wait_line(wait.len(), opts.max_tasks)));
@@ -730,12 +750,13 @@ pub fn run(cfg: &Config, opts: Options) -> Result<()> {
 
     let mut task_list: Vec<Task> = Vec::new();
     if let Some(prompt) = &opts.prompt {
-        let t = tasks::pinned(
-            prompt,
-            "You asked for this before going to sleep.",
-            &night,
-            &task_list,
-        );
+        let why = "You asked for this before going to sleep.";
+        let t = match &opts.template {
+            Some(t) => {
+                tasks::templated(prompt, &t.title, t.kind.as_deref(), why, &night, &task_list)
+            }
+            None => tasks::pinned(prompt, why, &night, &task_list),
+        };
         task_list.push(t);
     }
     // Take the pins that fit under max_tasks off the queue; the rest stay in
@@ -2034,6 +2055,7 @@ mod tests {
             failures: 0,
             note: String::new(),
             limited_by: Vec::new(),
+            from_template: false,
         }
     }
 

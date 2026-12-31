@@ -148,8 +148,16 @@ pub fn render_config(probe: &Probe, answers: &InitAnswers) -> String {
     } else {
         out.push_str("\n# [agents.codex]\n# reserve_percent = 20\n");
     }
+    out.push_str(TEMPLATE_EXAMPLE);
     out
 }
+
+const TEMPLATE_EXAMPLE: &str = "
+# A task to run first with `sleepytoken run --template science`.
+# [templates.science]
+# kind = \"research\"
+# file = \"science.md\"
+";
 
 fn prompt_line(label: &str, default: &str) -> Result<String> {
     if default.is_empty() {
@@ -686,6 +694,21 @@ fn format_show_with(
             }
         }
     }
+    for (name, template) in &cfg.templates {
+        let source = match &template.file {
+            Some(file) => file.as_str(),
+            None => "inline prompt",
+        };
+        let note = match cfg.template(name, explicit) {
+            Ok(_) => String::new(),
+            Err(err) => format!(" {}", ui::amber(&format!("({err:#})"))),
+        };
+        let kind = template.kind.as_deref().unwrap_or("kind from text");
+        lines.push(format!(
+            "  {} {name} · {kind} · {source}{note}",
+            ui::bold("tmpl  ")
+        ));
+    }
     Ok(lines.join("\n"))
 }
 
@@ -703,6 +726,29 @@ mod tests {
     /// `config` as it shows on a machine without OpenCode databases.
     fn show(cfg: &Config, explicit: Option<&Path>) -> Result<String> {
         format_show_with(cfg, explicit, &|_| Vec::new())
+    }
+
+    #[test]
+    fn the_commented_template_example_parses_when_uncommented() {
+        let text: String = TEMPLATE_EXAMPLE
+            .lines()
+            .skip(2)
+            .map(|line| format!("{}\n", line.trim_start_matches("# ")))
+            .collect();
+        let cfg: Config = toml::from_str(&text).unwrap();
+        assert_eq!(cfg.templates["science"].kind.as_deref(), Some("research"));
+    }
+
+    #[test]
+    fn format_show_lists_templates_with_their_source() {
+        let cfg: Config = toml::from_str(
+            "[templates.a]\nprompt = \"x\"\nkind = \"research\"\n[templates.b]\nfile = \"/no/such.md\"\n",
+        )
+        .unwrap();
+        let out = show(&cfg, None).unwrap();
+        assert!(out.contains("a · research · inline prompt"), "{out}");
+        assert!(out.contains("b · kind from text · /no/such.md"), "{out}");
+        assert!(out.contains("reading"), "{out}");
     }
 
     #[test]

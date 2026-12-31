@@ -245,7 +245,7 @@ sleepytoken post ~/sleepytoken/2026-12-08/fix-the-login-loop --yes
 
 | Command | Does |
 | --- | --- |
-| `sleepytoken run [prompt]` | the night: `--until 07:30` or `--for 6h` (or `1h30m`), `--agents claude,codex`, `--max-tasks 6`, `--run-minutes 60` (longest single agent run, instead of `run_minutes`), `--reserve 20` (keep 20% for the morning on agents that report usage), `--at 23:30` (start later, keeping the machine awake until then), `--out ~/nights` (where this night's folders go, instead of `out` in the config; a relative folder is read from where you run it), `--dry-run` (shows the plan without starting an agent: the prompt and pins that run first, then the top ideas) |
+| `sleepytoken run [prompt]` | the night: `--template science` (do a [saved task](#templates) first), `--until 07:30` or `--for 6h` (or `1h30m`), `--agents claude,codex`, `--max-tasks 6`, `--run-minutes 60` (longest single agent run, instead of `run_minutes`), `--reserve 20` (keep 20% for the morning on agents that report usage), `--at 23:30` (start later, keeping the machine awake until then), `--out ~/nights` (where this night's folders go, instead of `out` in the config; a relative folder is read from where you run it), `--dry-run` (shows the plan without starting an agent: the prompt and pins that run first, then the top ideas) |
 | `sleepytoken ideas` | the ranked ideas (`--json`, `--limit`) |
 | `sleepytoken status` | every known agent, whether it is installed, and its budget (`--json`) |
 | `sleepytoken serve` | a page on 127.0.0.1 only: agents and their budgets, the ranked ideas with a pin button, tonight's run as it happens, and the morning report (`--port 7317`, `0` for a free one; `--no-open` to leave the browser alone) |
@@ -331,6 +331,36 @@ config_dir = "~/.claude-work"   # set as CLAUDE_CONFIG_DIR (CODEX_HOME for codex
 ```
 
 The entry keeps the built-in command, with its disallowed tools, its limit patterns and its usage reading, and reads sessions and limit resets from `config_dir` only. `limit_patterns`, `reserve_percent`, `weekly_reserve_percent` and `enabled` work as for any agent. A non-empty `command` or `sessions` is refused together with `like` (an empty one keeps the built-in value, as for any built-in agent), so the safety list cannot be dropped by accident: write a whole `[agents.<name>]` with `command` instead if you need your own. Only `claude` and `codex` have a home folder variable, so `like` names one of them. An unknown `like`, a missing `config_dir`, or a folder another agent already uses (two accounts would share their usage) stops `run` and `sleepytoken config` with a message; a folder that does not exist yet is marked `(config_dir not found)`. The account's sessions are mined for ideas like any agent's; `sources.skip = ["claude-work"]` leaves them out.
+
+### Templates
+
+A task you give often can be saved under a name and run with `--template`:
+
+```toml
+[templates.science]
+file = "science.md"                # or prompt = "..."; a relative path starts at this config's folder
+kind = "research"                  # or "build"; without it the text decides, as for a prompt
+title = "New research directions"  # without it, the template's name
+```
+
+```sh
+sleepytoken run --template science
+sleepytoken run --template science "focus on vitrimers"   # added to the template's text
+```
+
+With `science.md` holding, for example:
+
+```markdown
+Read ~/research/profile.md and ~/research/rejected-ideas.md. Find recent papers that open a
+question I could test. Give three candidates, each with its closest prior work, why it might
+fail, and a one-week pilot.
+```
+
+The template runs as the night's first task, ahead of pins. Its text is taken as it is, so a
+`continue ` at the start is not a command. `--repo` does not go with `--template`. A template only
+sets the task: agents, reserves and what agents may do are as for any prompt. Each night starts it
+fresh, so name a file of ideas you have already seen or turned down if you do not want them again.
+`run --template science --dry-run` shows the plan, and `sleepytoken config` lists your templates.
 
 sleepytoken keeps these files in `~/.sleepytoken`:
 

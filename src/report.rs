@@ -573,6 +573,7 @@ mod tests {
             failures: 3,
             note: String::new(),
             limited_by: vec![],
+            from_template: false,
         };
         let now = Local::now();
         let agents = [agent_state("broken", 3, 0)];
@@ -855,6 +856,7 @@ mod tests {
                 failures: 0,
                 note: String::new(),
                 limited_by: vec![],
+                from_template: false,
             };
             let now = Local::now();
             write(dir.path(), &[task], &[agent_state("solo", 1, 0)], now, now).unwrap();
@@ -895,6 +897,7 @@ mod tests {
             failures: 0,
             note: String::new(),
             limited_by: vec![],
+            from_template: false,
         };
         let now = Local::now();
         let summary = write(dir.path(), &[task], &[agent_state("codex", 1, 0)], now, now).unwrap();
@@ -939,6 +942,7 @@ mod tests {
             failures: 0,
             note: String::new(),
             limited_by: vec![],
+            from_template: false,
         };
         let now = Local::now();
         write(dir.path(), &[task], &[agent_state("codex", 1, 0)], now, now).unwrap();
@@ -977,6 +981,7 @@ mod tests {
             failures: 0,
             note: String::new(),
             limited_by: vec![],
+            from_template: false,
         };
         let now = Local::now();
         write(&night, &[task], &[agent_state("codex", 1, 0)], now, now).unwrap();

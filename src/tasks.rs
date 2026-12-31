@@ -38,6 +38,10 @@ pub struct Task {
     pub note: String,
     #[serde(default)]
     pub limited_by: Vec<String>,
+    /// The brief is a template's text, which is not remembered as done work: a long one would
+    /// hide every idea made of its words.
+    #[serde(default)]
+    pub from_template: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -212,6 +216,7 @@ pub fn from_pick(pick: &Pick, candidates: &[Candidate], night: &Path, taken: &[T
             .collect::<Vec<_>>()
             .join("\n"),
         limited_by: Vec::new(),
+        from_template: false,
     }
 }
 
@@ -266,6 +271,7 @@ pub fn pinned(text: &str, why: &str, night: &Path, taken: &[Task]) -> Task {
                 failures: 0,
                 note: String::new(),
                 limited_by: Vec::new(),
+                from_template: false,
             };
         }
     }
@@ -274,19 +280,56 @@ pub fn pinned(text: &str, why: &str, night: &Path, taken: &[Task]) -> Task {
         Some((repo, task)) if repo.join(".git").exists() => (Some(repo), task),
         _ => (None, text),
     };
-    let lower = text.to_lowercase();
     let kind = if repo.is_some() {
         "fix"
-    } else if lower.starts_with("research") || lower.contains("look into") {
+    } else {
+        kind_from_text(text)
+    };
+    new_task(text, util::cut(text, 80), kind, why, repo, night, taken)
+}
+
+/// The kind a task asked for in words is, when nothing else says.
+fn kind_from_text(text: &str) -> &'static str {
+    let lower = text.to_lowercase();
+    if lower.starts_with("research") || lower.contains("look into") {
         "research"
     } else {
         "build"
-    };
+    }
+}
+
+/// The task a `run --template` asks for. Its text is taken as it is: a `continue ` or
+/// `[repo ` at its start is not read as a command.
+pub fn templated(
+    text: &str,
+    title: &str,
+    kind: Option<&str>,
+    why: &str,
+    night: &Path,
+    taken: &[Task],
+) -> Task {
+    let kind = kind.unwrap_or_else(|| kind_from_text(text));
+    let mut task = new_task(text, util::cut(title, 80), kind, why, None, night, taken);
+    task.slug = unique_slug(&util::slug(title), taken);
+    task.dir = night.join(&task.slug);
+    task.from_template = true;
+    task
+}
+
+fn new_task(
+    text: &str,
+    title: String,
+    kind: &str,
+    why: &str,
+    repo: Option<PathBuf>,
+    night: &Path,
+    taken: &[Task],
+) -> Task {
     let slug = unique_slug(&util::slug(text), taken);
     Task {
         dir: night.join(&slug),
         slug,
-        title: util::cut(text, 80),
+        title,
         kind: kind.into(),
         why: why.into(),
         brief: text.into(),
@@ -301,6 +344,7 @@ pub fn pinned(text: &str, why: &str, night: &Path, taken: &[Task]) -> Task {
         failures: 0,
         note: String::new(),
         limited_by: Vec::new(),
+        from_template: false,
     }
 }
 
@@ -681,7 +725,11 @@ fn remember_tasks_at(path: &Path, tasks: &[Task]) {
         entries.retain(|e| e.dir != dir && e.dir != t.dir);
         entries.push(Remembered {
             title: t.title.clone(),
-            brief: t.brief.clone(),
+            brief: if t.from_template {
+                String::new()
+            } else {
+                t.brief.clone()
+            },
             dir,
         });
     }

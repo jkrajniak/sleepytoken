@@ -23,6 +23,37 @@ pub struct Config {
     pub stops: BTreeMap<String, StopCondition>,
     pub agents: BTreeMap<String, AgentOverride>,
     pub handoff: Handoff,
+    pub templates: BTreeMap<String, Template>,
+}
+
+/// A saved first task for a night, run with `run --template <name>`.
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Template {
+    /// The task's text. Exactly one of `prompt` and `file` is set.
+    pub prompt: Option<String>,
+    /// A file holding the text. A relative path starts at the config file's folder.
+    pub file: Option<String>,
+    /// `build` or `research`. Without it the text decides, as for a prompt.
+    pub kind: Option<String>,
+    /// The task's title. Without it, the template's name.
+    pub title: Option<String>,
+}
+
+/// A template with its text read and checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Resolved {
+    pub text: String,
+    pub title: String,
+    pub kind: Option<String>,
+}
+
+/// The config file that is read: the one given, or `config.toml` in the state folder.
+pub fn file_path(explicit: Option<&Path>) -> PathBuf {
+    match explicit {
+        Some(p) => p.to_path_buf(),
+        None => util::state_dir().join("config.toml"),
+    }
 }
 
 /// What an unattended run may leave for the user to finish, off unless asked for:
@@ -160,10 +191,7 @@ impl Config {
     }
 
     pub fn load(explicit: Option<&Path>) -> Result<Config> {
-        let path = match explicit {
-            Some(p) => p.to_path_buf(),
-            None => util::state_dir().join("config.toml"),
-        };
+        let path = file_path(explicit);
         if !path.exists() {
             if explicit.is_some() {
                 anyhow::bail!("no config at {}", path.display());
@@ -234,6 +262,59 @@ impl Config {
             anyhow::bail!("retry_minutes in config is too large");
         }
         Ok(())
+    }
+
+    /// The template `name`, checked and with its text read. Only the template asked for is
+    /// checked, so a broken one does not stop a night that does not use it.
+    pub fn template(&self, name: &str, explicit: Option<&Path>) -> Result<Resolved> {
+        let Some(template) = self.templates.get(name) else {
+            let defined: Vec<&str> = self.templates.keys().map(String::as_str).collect();
+            anyhow::bail!(
+                "no template named {name:?} (defined: {})",
+                if defined.is_empty() {
+                    "none".to_string()
+                } else {
+                    defined.join(", ")
+                }
+            );
+        };
+        let kind = template.kind.as_deref();
+        if let Some(kind) = kind
+            && !matches!(kind, "build" | "research")
+        {
+            anyhow::bail!(
+                "[templates.{name}] kind must be \"build\" or \"research\" (got {kind:?})"
+            );
+        }
+        let text = match (&template.prompt, &template.file) {
+            (Some(prompt), None) => prompt.clone(),
+            (None, Some(file)) => {
+                let folder = file_path(explicit);
+                // `join` keeps an absolute path as it is.
+                let path = folder
+                    .parent()
+                    .unwrap_or(Path::new(""))
+                    .join(util::expand(file));
+                std::fs::read_to_string(&path)
+                    .with_context(|| format!("[templates.{name}] reading {}", path.display()))?
+            }
+            _ => anyhow::bail!("[templates.{name}] needs exactly one of `prompt` and `file`"),
+        };
+        let text = text.strip_prefix('\u{feff}').unwrap_or(&text).trim();
+        if text.is_empty() {
+            anyhow::bail!("[templates.{name}] is empty");
+        }
+        let title = template
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .unwrap_or(name);
+        Ok(Resolved {
+            text: text.to_string(),
+            title: title.to_string(),
+            kind: template.kind.clone(),
+        })
     }
 
     pub fn source_on(&self, name: &str) -> bool {
@@ -366,6 +447,67 @@ stop = "typo"
         );
         let empty_bin: Config = toml::from_str("[stops.go]\ncommand = [\"  \"]\n").unwrap();
         assert!(empty_bin.check_stops().is_err());
+    }
+
+    #[test]
+    fn templates_parse_and_reject_unknown_keys() {
+        let cfg: Config = toml::from_str(
+            "[templates.science]\nfile = \"science.md\"\nkind = \"research\"\ntitle = \"New directions\"\n",
+        )
+        .unwrap();
+        let science = &cfg.templates["science"];
+        assert_eq!(science.file.as_deref(), Some("science.md"));
+        assert_eq!(science.kind.as_deref(), Some("research"));
+        assert_eq!(science.title.as_deref(), Some("New directions"));
+        let err = toml::from_str::<Config>("[templates.a]\nprompts = \"x\"\n").unwrap_err();
+        assert!(err.to_string().contains("prompts"), "{err}");
+    }
+
+    #[test]
+    fn a_template_is_resolved_from_text_or_a_file_next_to_the_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.toml");
+        let file = dir.path().join("science.md");
+        std::fs::write(&file, "\u{feff}Read my papers.\n").unwrap();
+        let absolute = toml::Value::String(file.display().to_string());
+        let cfg: Config = toml::from_str(&format!(
+            "[templates.rel]\nfile = \"science.md\"\n[templates.abs]\nfile = {absolute}\nkind = \"research\"\ntitle = \"T\"\n[templates.inline]\nprompt = \"  Do it  \"\n"
+        ))
+        .unwrap();
+        let rel = cfg.template("rel", Some(&config)).unwrap();
+        assert_eq!(
+            (rel.text.as_str(), rel.title.as_str(), rel.kind),
+            ("Read my papers.", "rel", None)
+        );
+        let abs = cfg.template("abs", None).unwrap();
+        assert_eq!(abs.text, "Read my papers.");
+        assert_eq!(abs.title, "T");
+        assert_eq!(abs.kind.as_deref(), Some("research"));
+        assert_eq!(cfg.template("inline", None).unwrap().text, "Do it");
+    }
+
+    #[test]
+    fn a_wrong_template_says_what_is_wrong() {
+        let cfg: Config = toml::from_str(
+            "[templates.both]\nprompt = \"a\"\nfile = \"b\"\n[templates.neither]\ntitle = \"t\"\n[templates.kind]\nprompt = \"a\"\nkind = \"fix\"\n[templates.empty]\nprompt = \"  \"\n[templates.gone]\nfile = \"/no/such/file.md\"\n",
+        )
+        .unwrap();
+        for (name, part) in [
+            ("both", "exactly one of"),
+            ("neither", "exactly one of"),
+            ("kind", "kind must be"),
+            ("empty", "is empty"),
+            ("gone", "reading"),
+            ("nope", "defined: both, empty, gone, kind, neither"),
+        ] {
+            let err = cfg.template(name, None).unwrap_err().to_string();
+            assert!(err.contains(part), "{name}: {err}");
+        }
+        let err = Config::default()
+            .template("x", None)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("defined: none"), "{err}");
     }
 
     #[test]
