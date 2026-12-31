@@ -325,6 +325,12 @@ pub fn is_disabled(cfg: &Config, name: &str) -> bool {
     cfg.agents.get(name).and_then(|o| o.enabled) == Some(false)
 }
 
+/// Whether a night may start this agent. `work = false` keeps only its sessions, for ideas;
+/// a disabled agent does not work either.
+pub fn works(cfg: &Config, name: &str) -> bool {
+    !is_disabled(cfg, name) && cfg.agents.get(name).and_then(|o| o.work) != Some(false)
+}
+
 /// Every known agent, including the ones turned off in the config, for `status` to list.
 pub fn with_disabled(cfg: &Config) -> Vec<Agent> {
     let mut out: Vec<Agent> = BUILTINS.iter().map(|b| make(b, b.name, None)).collect();
@@ -1459,6 +1465,25 @@ command = ["/bin/echo"]
     /// apostrophe in it, like `C:\Users\O'Neil\AppData\Local\Temp`, still parses.
     fn account(name: &str, body: &str) -> Config {
         cfg_from(&format!("[agents.{name}]\n{body}\n"))
+    }
+
+    #[test]
+    fn work_is_on_unless_the_config_turns_it_or_the_agent_off() {
+        assert!(works(&Config::default(), "cursor"));
+        assert!(works(&account("cursor", "work = true"), "cursor"));
+        assert!(!works(&account("cursor", "work = false"), "cursor"));
+        assert!(!works(
+            &account("cursor", "enabled = false\nwork = true"),
+            "cursor"
+        ));
+        for body in [
+            "work = false\nlike = \"claude\"\nconfig_dir = \"~/.claude-work\"",
+            "work = false\ncommand = [\"mine\", \"{prompt}\"]",
+        ] {
+            let cfg = account("other", body);
+            assert!(!works(&cfg, "other"), "{body}");
+            assert!(all(&cfg).iter().any(|a| a.name == "other"), "{body}");
+        }
     }
 
     fn find(agents: &[Agent], name: &str) -> Agent {

@@ -96,6 +96,9 @@ pub struct Sources {
 #[serde(default, deny_unknown_fields)]
 pub struct AgentOverride {
     pub enabled: Option<bool>,
+    /// `false` keeps the agent out of the night, neither picking nor working. Its sessions are
+    /// still read for ideas.
+    pub work: Option<bool>,
     pub command: Option<Vec<String>>,
     pub limit_patterns: Option<Vec<String>>,
     pub sessions: Option<Vec<String>>,

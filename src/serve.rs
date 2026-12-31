@@ -681,7 +681,7 @@ async function loadStatus() {
     const note = document.createElement('td'); note.className = 'muted';
     if (!agent.installed) { note.textContent = 'not installed'; }
     else if (!agent.enabled) { note.textContent = 'disabled in the config'; }
-    else { note.textContent = esc(agent.note); left.innerHTML = percent(agent.left_percent); week.innerHTML = percent(agent.weekly_left_percent); }
+    else { note.textContent = esc(agent.work ? agent.note : 'ideas only (work = false)'); left.innerHTML = percent(agent.left_percent); week.innerHTML = percent(agent.weekly_left_percent); }
     row.append(name, left, week, note);
     body.append(row);
   }

@@ -47,6 +47,67 @@ fn unknown_agents_are_named_before_the_night_starts() {
 }
 
 #[test]
+fn an_agent_kept_for_ideas_only_cannot_be_asked_to_work() {
+    let root = tempfile::tempdir().unwrap();
+    let out = root.path().join("nights");
+    let exe = serde_json::to_string(env!("CARGO_BIN_EXE_sleepytoken")).unwrap();
+    // Every built-in is turned off by --agents or has `work = false` here, so no real agent
+    // on PATH can be started.
+    std::fs::write(
+        root.path().join("config.toml"),
+        format!("[agents.mine]\ncommand = [{exe}, \"{{prompt}}\"]\nwork = false\n"),
+    )
+    .unwrap();
+    let at = (chrono::Local::now() + chrono::Duration::hours(2))
+        .format("%H:%M")
+        .to_string();
+    let started = Instant::now();
+    let output = common::sleepytoken(root.path())
+        .env("SLEEPYTOKEN_HOME", root.path())
+        .args([
+            "run", "--at", &at, "--for", "1h", "--agents", "mine", "--out",
+        ])
+        .arg(&out)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains("'mine' is used for ideas only (work = false) in --agents"),
+        "{stderr}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(30), "waited");
+    assert!(!out.exists(), "no night folder for a rejected run");
+}
+
+#[test]
+fn a_night_with_no_one_left_to_work_does_not_start() {
+    let root = tempfile::tempdir().unwrap();
+    let out = root.path().join("nights");
+    let exe = serde_json::to_string(env!("CARGO_BIN_EXE_sleepytoken")).unwrap();
+    std::fs::write(
+        root.path().join("config.toml"),
+        format!("[agents.mine]\ncommand = [{exe}, \"{{prompt}}\"]\nwork = false\n"),
+    )
+    .unwrap();
+    // An empty PATH: the only installed agent is the one kept for ideas.
+    let output = common::sleepytoken(root.path())
+        .env("SLEEPYTOKEN_HOME", root.path())
+        .env("PATH", root.path())
+        .args(["run", "--for", "1h", "--out"])
+        .arg(&out)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains("no agent is left to work: mine set to work = false"),
+        "{stderr}"
+    );
+    assert!(!out.exists(), "no night folder for a rejected run");
+}
+
+#[test]
 fn a_custom_agent_given_by_path_is_named_by_its_path_when_missing() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(

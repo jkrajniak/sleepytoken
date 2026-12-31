@@ -544,7 +544,12 @@ fn real_main(cli: Cli) -> Result<()> {
                 }
                 let _ = std::io::stdout().flush();
                 let usage = usage::read(&agent);
-                ui::safe_println!("{}", night::usage_line(&agent, &usage));
+                let idle = if agents::works(&cfg, &agent.name) {
+                    String::new()
+                } else {
+                    ui::dim(" · ideas only (work = false)")
+                };
+                ui::safe_println!("{}{idle}", night::usage_line(&agent, &usage));
             }
             let queued = std::fs::read_to_string(night::queue_path()).unwrap_or_default();
             let n = tasks::queue_items(&queued).len();
@@ -844,7 +849,10 @@ pub(crate) fn status_json(cfg: &config::Config) -> serde_json::Value {
                 usage.note = problem.map(str::to_string).or(usage.note);
                 usage
             });
-            agent_status_json(&agent.name, agent.path.is_some(), enabled, usage.as_ref())
+            let mut status =
+                agent_status_json(&agent.name, agent.path.is_some(), enabled, usage.as_ref());
+            status["work"] = agents::works(cfg, &agent.name).into();
+            status
         })
         .collect();
     let queued = std::fs::read_to_string(night::queue_path()).unwrap_or_default();

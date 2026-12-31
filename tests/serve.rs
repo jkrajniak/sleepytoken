@@ -178,6 +178,25 @@ fn the_page_serves_status_the_night_and_the_report() {
 }
 
 #[test]
+fn the_page_marks_an_agent_used_for_ideas_only() {
+    let (_tmp, root, config) = setup();
+    let text = std::fs::read_to_string(&config).unwrap() + "\n[agents.cursor]\nwork = false\n";
+    std::fs::write(&config, text).unwrap();
+    let page = Page::start(&root, &config);
+    let (_, html) = wait_until_answered(&page, "/");
+    assert!(html.contains("ideas only (work = false)"), "{html}");
+    let (_, body) = wait_until_answered(&page, "/api/status");
+    let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let cursor = json["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["name"] == "cursor")
+        .unwrap();
+    assert_eq!(cursor["work"], false, "{body}");
+}
+
+#[test]
 fn a_pin_from_the_page_is_the_pin_the_command_writes() {
     let (_tmp, root, config) = setup();
     let page = Page::start(&root, &config);

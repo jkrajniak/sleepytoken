@@ -293,8 +293,11 @@ repos = ["~/code"]              # where your repositories are
 tick_done = true                # tick off a finished idea in its Markdown note (default: off)
 
 [agents.gemini]
-enabled = false                 # skip an agent
+enabled = false                 # skip an agent: it neither works nor gives ideas
 daily_requests = 1000           # or give Gemini your account's daily request limit, so `status` can show what is left
+
+[agents.cursor]
+work = false                    # ideas only: its sessions are read, but a night never starts it
 
 [agents.claude]
 sandbox = true                  # claude only: Claude Code's sandbox, most files outside the task folder blocked (default: off)

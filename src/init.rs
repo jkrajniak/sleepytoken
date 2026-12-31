@@ -150,6 +150,11 @@ pub fn render_config(probe: &Probe, answers: &InitAnswers) -> String {
         out.push_str("\n# [agents.codex]\n# reserve_percent = 20\n");
     }
     out.push_str(TEMPLATE_EXAMPLE);
+    out.push_str(
+        "\n# work = false reads an agent's sessions for ideas but never starts it at night.\n",
+    );
+    out.push_str("# enabled = false turns the agent off altogether.\n");
+    out.push_str("# [agents.cursor]\n# work = false\n");
     out
 }
 
@@ -423,6 +428,9 @@ fn format_show_with(
             && agents::with_disabled(cfg).iter().any(|a| &a.name == picker);
         let note = if disabled {
             format!(" {}", ui::amber("(disabled, not used)"))
+        } else if !agents::works(cfg, picker) && agents::all(cfg).iter().any(|a| &a.name == picker)
+        {
+            format!(" {}", ui::amber("(work = false, not used)"))
         } else {
             match agents::all(cfg).iter().find(|a| &a.name == picker) {
                 Some(agent) if agent.path.is_some() => String::new(),
@@ -552,6 +560,8 @@ fn format_show_with(
             let mut notes = Vec::new();
             if over.enabled == Some(false) {
                 notes.push("disabled".to_string());
+            } else if over.work == Some(false) {
+                notes.push("ideas only (work = false)".to_string());
             }
             if let Some(daily) = over.daily_requests
                 && daily > 0
@@ -649,7 +659,7 @@ fn format_show_with(
                     UsageKind::Claude | UsageKind::Codex | UsageKind::Agy
                 )
             });
-            let runs = !ignored && over.enabled != Some(false);
+            let runs = !ignored && agents::works(cfg, name);
             let reserve_unused = over.reserve_percent.is_some_and(|r| r > 0.0)
                 && runs
                 && !weekly_known
@@ -797,6 +807,22 @@ mod tests {
         assert_eq!(cfg.agents["codex"].reserve_percent, Some(25.0));
         assert!(!cfg.agents.contains_key("claude"));
         assert!(!cfg.agents.contains_key("gemini"));
+    }
+
+    #[test]
+    fn config_shows_an_agent_used_for_ideas_only() {
+        let cfg: Config = toml::from_str(
+            "picker = \"cursor\"\n[agents.cursor]\nwork = false\nreserve_percent = 20\n",
+        )
+        .unwrap();
+        let out = ui::strip_ansi(&show(&cfg, None).unwrap());
+        assert!(out.contains("ideas only (work = false)"), "{out}");
+        assert!(
+            out.contains("picker cursor (work = false, not used)")
+                || out.contains("(not installed, not used)"),
+            "{out}"
+        );
+        assert!(!out.contains("reports no percent left"), "{out}");
     }
 
     #[test]

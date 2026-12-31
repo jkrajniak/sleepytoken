@@ -2121,3 +2121,96 @@ fn a_wrong_template_fails_before_the_night_and_keeps_the_pins() {
     let ideas = sleepytoken(&root, &config).arg("ideas").output().unwrap();
     assert!(ideas.status.success());
 }
+
+/// `setup`, with `sleepy` kept for ideas only, a session of its own to mine, and a marker it
+/// would leave if it were ever started.
+#[cfg(unix)]
+fn setup_ideas_only() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let (tmp, root, config) = setup();
+    let sessions = root.join("sleepy-sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("s.jsonl"),
+        "{\"role\":\"user\",\"content\":\"we should add a sleepy session exporter later\"}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("sleepy.sh"),
+        format!("touch {}\n", toml_str(&root.join("sleepy-started"))),
+    )
+    .unwrap();
+    let text = std::fs::read_to_string(&config)
+        .unwrap()
+        .replace("first_pick = 2", "picker = \"sleepy\"\nfirst_pick = 2")
+        .replace("only = [\"markdown\"]", "only = [\"markdown\", \"sleepy\"]")
+        .replace(
+            "[agents.sleepy]",
+            &format!(
+                "[agents.sleepy]\nwork = false\nsessions = [{}]",
+                toml_str(&sessions)
+            ),
+        );
+    std::fs::write(&config, text).unwrap();
+    (tmp, root, config)
+}
+
+#[cfg(unix)]
+#[test]
+fn an_agent_with_work_off_is_mined_but_never_started() {
+    let (_tmp, root, config) = setup_ideas_only();
+    // A PATH with no coding agent on it, so only the two fake ones can run.
+    let out = sleepytoken(&root, &config)
+        .env("PATH", "/usr/bin:/bin")
+        .args(["run", "--for", "5m", "--out"])
+        .arg(root.join("nights"))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{stdout}");
+    assert!(
+        stdout.contains("sleepy is used for ideas only (work = false)"),
+        "{stdout}"
+    );
+    assert!(!root.join("sleepy-started").exists(), "{stdout}");
+
+    let ideas = sleepytoken(&root, &config)
+        .env("PATH", "/usr/bin:/bin")
+        .args(["ideas", "--json"])
+        .output()
+        .unwrap();
+    let ideas = String::from_utf8_lossy(&ideas.stdout);
+    assert!(ideas.contains("sleepy session exporter"), "{ideas}");
+}
+
+#[cfg(unix)]
+#[test]
+fn status_says_an_agent_is_used_for_ideas_only() {
+    let (_tmp, root, config) = setup_ideas_only();
+    let text = std::fs::read_to_string(&config).unwrap() + "[agents.codex]\nenabled = false\n";
+    std::fs::write(&config, text).unwrap();
+    let status = |args: &[&str]| {
+        let out = sleepytoken(&root, &config)
+            .env("PATH", "/usr/bin:/bin")
+            .args(args)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let text = status(&["status"]);
+    let line = text.lines().find(|l| l.contains("sleepy ")).unwrap();
+    assert!(line.contains("ideas only (work = false)"), "{text}");
+
+    let json: serde_json::Value = serde_json::from_str(&status(&["status", "--json"])).unwrap();
+    let work = |name: &str| {
+        json["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["name"] == name)
+            .unwrap()["work"]
+            .clone()
+    };
+    assert_eq!(work("sleepy"), false, "{json}");
+    assert_eq!(work("steady"), true, "{json}");
+    assert_eq!(work("codex"), false, "{json}");
+}

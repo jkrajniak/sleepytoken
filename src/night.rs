@@ -451,6 +451,14 @@ pub fn run(cfg: &Config, opts: Options) -> Result<()> {
                     .join(", ")
             );
         }
+        let idle: Vec<String> = only
+            .iter()
+            .filter(|name| !agents::works(cfg, name))
+            .map(|name| format!("'{name}' is used for ideas only (work = false)"))
+            .collect();
+        if !idle.is_empty() {
+            bail!("{} in --agents", idle.join(", "));
+        }
     }
     // Said before --at waits, while someone is still there to fix it.
     if let Some(problem) = sources::trackers::skip_problem(&cfg.sources.skip_issues) {
@@ -498,6 +506,20 @@ pub fn run(cfg: &Config, opts: Options) -> Result<()> {
                         _ => a.name.clone(),
                     }
                 })
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    // Taken out before any agent state exists, so no picker, worker or refill sees them.
+    // `every` keeps them, so their sessions are still read for ideas.
+    let (runnable, idle): (Vec<Agent>, Vec<Agent>) = runnable
+        .into_iter()
+        .partition(|a| agents::works(cfg, &a.name));
+    if runnable.is_empty() {
+        bail!(
+            "no agent is left to work: {} set to work = false",
+            idle.iter()
+                .map(|a| a.name.as_str())
                 .collect::<Vec<_>>()
                 .join(", ")
         );
@@ -558,6 +580,14 @@ pub fn run(cfg: &Config, opts: Options) -> Result<()> {
         None => format!("dry run · {summary_sched}"),
     };
     log.emit("start", "", "", &message);
+    for agent in &idle {
+        log.emit(
+            "note",
+            "",
+            "",
+            &format!("{} is used for ideas only (work = false)", agent.name),
+        );
+    }
 
     let mut states: Vec<AgentState> = Vec::with_capacity(runnable.len());
     for mut agent in runnable {
