@@ -544,12 +544,18 @@ fn real_main(cli: Cli) -> Result<()> {
                 }
                 let _ = std::io::stdout().flush();
                 let usage = usage::read(&agent);
-                let idle = if agents::works(&cfg, &agent.name) {
-                    String::new()
+                if agents::works(&cfg, &agent.name) {
+                    ui::safe_println!("{}", night::usage_line(&agent, &usage));
+                } else if usage.min_left_percent().is_none() && usage.blocked_until.is_none() {
+                    // With nothing to report, the usage line would say it "runs until" a limit.
+                    ui::safe_println!("{}", ui::dim("ideas only (work = false)"));
                 } else {
-                    ui::dim(" · ideas only (work = false)")
-                };
-                ui::safe_println!("{}{idle}", night::usage_line(&agent, &usage));
+                    ui::safe_println!(
+                        "{}{}",
+                        night::usage_line(&agent, &usage),
+                        ui::dim(" · ideas only (work = false)")
+                    );
+                }
             }
             let queued = std::fs::read_to_string(night::queue_path()).unwrap_or_default();
             let n = tasks::queue_items(&queued).len();

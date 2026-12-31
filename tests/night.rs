@@ -2199,6 +2199,7 @@ fn status_says_an_agent_is_used_for_ideas_only() {
     let text = status(&["status"]);
     let line = text.lines().find(|l| l.contains("sleepy ")).unwrap();
     assert!(line.contains("ideas only (work = false)"), "{text}");
+    assert!(!line.contains("runs until"), "{text}");
 
     let json: serde_json::Value = serde_json::from_str(&status(&["status", "--json"])).unwrap();
     let work = |name: &str| {
