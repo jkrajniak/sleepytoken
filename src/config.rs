@@ -19,6 +19,8 @@ pub struct Config {
     pub retry_minutes: Option<u64>,
     pub save_at_percent: Option<f64>,
     pub notify_url: Option<String>,
+    /// Also write the morning report as `REPORT.pdf`. Off unless asked for.
+    pub pdf_report: bool,
     pub sources: Sources,
     pub stops: BTreeMap<String, StopCondition>,
     pub agents: BTreeMap<String, AgentOverride>,

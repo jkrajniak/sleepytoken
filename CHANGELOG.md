@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `pdf_report = true` also writes the morning report as `REPORT.pdf`, next to `REPORT.md`: the night's figures, charts of task outcomes and time worked, open questions, guessed answers and every task. It is drawn by sleepytoken itself, with nothing to install, and is off unless asked for. Before, the report was Markdown only.
 - Grok Build's own limit messages, like `You've reached your free Grok Build usage limit for now` or `Grok Build usage balance exhausted`, now count as a limit: Grok waits and the task goes back in the queue. Before, they were ordinary failures (#5).
 - Ideas from Grok come from `~/.grok/sessions/.../prompt_history.jsonl` instead of every JSON file under `~/.grok`, read one session at a time, with the repository each session ran in and without sleepytoken's own runs. Before, plugin and memtrace files under `~/.grok` could be read as sessions (#5).
 - A `config.toml` that starts with a byte order mark, as PowerShell 5.1 writes UTF-8 with `Set-Content -Encoding UTF8`, still loads. Before, parsing failed on the mark.

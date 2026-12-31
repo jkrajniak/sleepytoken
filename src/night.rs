@@ -39,6 +39,8 @@ pub struct Options {
     pub save_at: f64,
     /// What a run may leave for the user to finish: a drafted issue comment, a question.
     pub handoff: crate::config::Handoff,
+    /// Whether the report is also written as `REPORT.pdf`.
+    pub pdf_report: bool,
 }
 
 pub struct AgentState {
@@ -86,11 +88,11 @@ struct Shared {
     start: DateTime<Local>,
 }
 
-fn refresh_report(shared: &Mutex<Shared>, night: &Path) {
+fn refresh_report(shared: &Mutex<Shared>, night: &Path, pdf: bool) {
     let s = shared.lock().unwrap_or_else(|e| e.into_inner());
     save(night, &s.tasks);
     tasks::remember_tasks(&s.tasks);
-    if let Err(err) = report::write(night, &s.tasks, &s.agents, s.start, Local::now()) {
+    if let Err(err) = report::write(night, &s.tasks, &s.agents, s.start, Local::now(), pdf) {
         ui::fail(&format!("failed to write report: {err}"));
     }
 }
@@ -880,7 +882,7 @@ pub fn run(cfg: &Config, opts: Options) -> Result<()> {
         // so put the pins back for the next night instead of losing them, in
         // their old order around the ones still waiting.
         let restored = tasks::restore_queue(&pins, &wait, &queued);
-        let reported = report::write(&night, &[], &states, start, Local::now());
+        let reported = report::write(&night, &[], &states, start, Local::now(), cfg.pdf_report);
         let mut message = "you stopped the night before any work started".to_string();
         if let Err(err) = restored {
             log.emit("end", "", "", &message);
@@ -949,7 +951,14 @@ pub fn run(cfg: &Config, opts: Options) -> Result<()> {
         }
     }
     if task_list.is_empty() {
-        report::write(&night, &task_list, &states, start, Local::now())?;
+        report::write(
+            &night,
+            &task_list,
+            &states,
+            start,
+            Local::now(),
+            cfg.pdf_report,
+        )?;
         log.emit(
             "empty",
             "",
@@ -987,7 +996,14 @@ pub fn run(cfg: &Config, opts: Options) -> Result<()> {
     if cfg.sources.tick_done {
         writeback::tick(&shared.tasks, &log);
     }
-    let summary = report::write(&night, &shared.tasks, &shared.agents, start, Local::now())?;
+    let summary = report::write(
+        &night,
+        &shared.tasks,
+        &shared.agents,
+        start,
+        Local::now(),
+        cfg.pdf_report,
+    )?;
     log.emit("end", "", "", &summary);
     report::notify(&summary, cfg.notify_url.as_deref());
     Ok(())
@@ -1748,7 +1764,7 @@ fn worker(i: usize, shared: &Mutex<Shared>, log: &Log, opts: &Options, night: &P
                     low_saved = true;
                 }
                 log.emit("saved", me, &task.slug, &detail);
-                refresh_report(shared, night);
+                refresh_report(shared, night, opts.pdf_report);
             }
             stop_action.unwrap_or(TickAction::Continue)
         };
@@ -2007,7 +2023,7 @@ fn worker(i: usize, shared: &Mutex<Shared>, log: &Log, opts: &Options, night: &P
             log.emit("retire", me, "", "stopped after 3 failures in a row");
         }
         drop(s);
-        refresh_report(shared, night);
+        refresh_report(shared, night, opts.pdf_report);
     }
 }
 

@@ -116,6 +116,7 @@ pub fn render_config(probe: &Probe, answers: &InitAnswers) -> String {
     } else {
         out.push_str("# notify_url = \"https://ntfy.sh/my-sleepytoken\"\n");
     }
+    out.push_str("# pdf_report = true # also write the morning report as REPORT.pdf\n");
     out.push_str("\n[sources]\n");
     out.push_str("# only = [\"markdown\", \"claude\", \"codex\"]\n");
     out.push_str("# skip = [\"apple-notes\", \"apple-reminders\"]\n");
@@ -423,6 +424,15 @@ fn format_show_with(
         };
         lines.push(format!("  {} {picker}{note}", ui::bold("picker")));
     }
+    lines.push(format!(
+        "  {} {}",
+        ui::bold("report"),
+        if cfg.pdf_report {
+            "REPORT.md and REPORT.pdf"
+        } else {
+            "REPORT.md (pdf_report = true adds REPORT.pdf)"
+        },
+    ));
     if let Some(url) = &cfg.notify_url {
         let note = if crate::report::valid_notify_url(url).is_some() {
             String::new()
@@ -922,6 +932,33 @@ daily_requests = 500
         let cfg: Config =
             toml::from_str("notify_url = \"https://ntfy.sh/my-sleepytoken\"\n").unwrap();
         assert!(!show(&cfg, None).unwrap().contains("ignored"));
+    }
+
+    #[test]
+    fn the_pdf_report_is_off_unless_asked_for_and_config_says_which() {
+        let line = |toml_text: &str| -> String {
+            let cfg: Config = toml::from_str(toml_text).unwrap();
+            let out = ui::strip_ansi(&show(&cfg, None).unwrap());
+            out.lines()
+                .find(|l| l.trim_start().starts_with("report"))
+                .unwrap_or_default()
+                .to_string()
+        };
+        assert!(!toml::from_str::<Config>("").unwrap().pdf_report);
+        assert!(line("").ends_with("(pdf_report = true adds REPORT.pdf)"));
+        assert!(line("pdf_report = true\n").ends_with("REPORT.md and REPORT.pdf"));
+    }
+
+    #[test]
+    fn the_starter_file_offers_the_pdf_report_and_still_parses_with_it_on() {
+        let probe = Probe {
+            agents: vec![],
+            markdown_dirs: vec![],
+        };
+        let starter = render_config(&probe, &InitAnswers::default());
+        assert!(!toml::from_str::<Config>(&starter).unwrap().pdf_report);
+        let on = starter.replace("# pdf_report = true", "pdf_report = true");
+        assert!(toml::from_str::<Config>(&on).unwrap().pdf_report);
     }
 
     #[test]

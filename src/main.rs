@@ -6,6 +6,7 @@ mod ideas;
 mod init;
 mod limits;
 mod night;
+mod pdf;
 mod post;
 mod prompts;
 mod questions;
@@ -438,6 +439,7 @@ fn real_main(cli: Cli) -> Result<()> {
                 picker: cfg.picker.clone(),
                 save_at: cfg.save_at_percent.unwrap_or(1.0),
                 handoff: cfg.handoff,
+                pdf_report: cfg.pdf_report,
             };
             night::run(&cfg, opts)
         }

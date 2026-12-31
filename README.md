@@ -199,6 +199,7 @@ in several places, or recently, ranks higher; `sleepytoken ideas` shows the list
 ```text
 ~/sleepytoken/2026-12-08/
   REPORT.md            the morning report
+  REPORT.pdf           the same report with charts, with `pdf_report = true`
   events.jsonl         every step, for `replay`
   grok-adapter/        one folder per task
     TASK.md            the idea, why it was picked, and the notes it came from
@@ -208,6 +209,10 @@ in several places, or recently, ranks higher; `sleepytoken ideas` shows the list
     DONE.md            what was made, how to try it, what is left
     ...                the project itself
 ```
+
+`REPORT.pdf` holds what `REPORT.md` says, with the night's figures and charts first. sleepytoken draws it
+itself, so there is nothing to install. It has fonts for Latin, Greek and Cyrillic text; other characters,
+such as emoji or Chinese, show as a placeholder there and are unchanged in `REPORT.md`.
 
 Each task folder is its own local git repository, with one checkpoint commit per run, so
 `git log` shows how the night went. A fix to one of your repositories is made in a git worktree on a local branch
@@ -268,6 +273,7 @@ wake = "07:30"        # default wake time
 out = "~/sleepytoken" # where the night folders go
 days = 21             # how far back sessions, TODO comments and notes are read
 max_tasks = 6         # most tasks in one night
+pdf_report = true     # also write the morning report as REPORT.pdf (default: off)
 first_pick = 3        # tasks picked at the start; more are picked when those are done
 run_minutes = 90      # longest single agent run
 retry_minutes = 45    # how long an agent waits after a limit message with no reset time

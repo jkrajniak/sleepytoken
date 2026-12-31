@@ -1893,3 +1893,47 @@ fn pin_reports_an_unreadable_queue_without_appending() {
     );
     assert_eq!(std::fs::read(queue).unwrap(), contents);
 }
+
+/// One short night with the `steady` agent, and its night folder. `extra` goes at the top of
+/// the config.
+#[cfg(unix)]
+fn night_with(extra: &str) -> (tempfile::TempDir, PathBuf) {
+    let (tmp, root, config) = setup();
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("{extra}{text}")).unwrap();
+    let out_dir = root.join("nights");
+    let out = sleepytoken(&root, &config)
+        .args(["run", "--for", "3m", "--agents", "steady", "--out"])
+        .arg(&out_dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let night = std::fs::read_dir(&out_dir)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    (tmp, night)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_night_writes_a_pdf_report_when_the_config_asks() {
+    let (_tmp, night) = night_with("pdf_report = true\n");
+    assert!(night.join("REPORT.md").is_file());
+    let pdf = std::fs::read(night.join("REPORT.pdf")).unwrap();
+    assert!(pdf.starts_with(b"%PDF"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_night_writes_no_pdf_report_unless_asked() {
+    let (_tmp, night) = night_with("");
+    assert!(night.join("REPORT.md").is_file());
+    assert!(!night.join("REPORT.pdf").exists());
+}

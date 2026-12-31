@@ -26,6 +26,8 @@ walkdir = "3"
 chrono-tz = "0.10"
 rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 tempfile = "3"
+krilla = { version = "0.8", default-features = false, features = ["simple-text"] }
+ttf-parser = "0.25"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
